@@ -16,6 +16,7 @@ import IconButton from '@/components/ui/icon-button';
 import Currency from '@/components/ui/currency';
 import StatusBadge from '@/components/returns/status-badge';
 import OrderPriceBreakdown from '@/components/returns/order-price-breakdown';
+import { getOrderStateMessage } from '@/lib/returns-copy';
 import type { HubItem, HubOrder } from '@/lib/returns-types';
 
 interface OrderDetailSlideOverProps {
@@ -46,6 +47,7 @@ const OrderDetailSlideOver: React.FC<OrderDetailSlideOverProps> = ({
 }) => {
   const addr = order?.shippingAddress;
   const placedOn = order ? formatDate(order.placedAt) : null;
+  const stateMessage = order ? getOrderStateMessage(order) : null;
   const paymentLabel =
     order?.paymentState === 'PAY_ON_DELIVERY'
       ? 'Pay on delivery'
@@ -122,6 +124,15 @@ const OrderDetailSlideOver: React.FC<OrderDetailSlideOverProps> = ({
                       </div>
                       <StatusBadge status={order.orderStatus} />
                     </div>
+
+                    {stateMessage && (
+                      <div
+                        role="status"
+                        className="mt-4 rounded-lg bg-muted/60 p-3 text-sm leading-6 text-muted-foreground"
+                      >
+                        {stateMessage}
+                      </div>
+                    )}
 
                     {/* Items */}
                     <div className="mt-5">

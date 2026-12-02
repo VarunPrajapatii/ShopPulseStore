@@ -23,6 +23,8 @@ export type OrderStatus =
   | 'SHIPPED'
   | 'OUT_FOR_DELIVERY'
   | 'DELIVERED'
+  | 'RETURN_IN_TRANSIT'
+  | 'RETURNED'
   | 'CANCELLED'
   | 'CANCELLATION_PENDING'
   | 'REFUNDED'
@@ -169,6 +171,23 @@ export interface HubOrder {
   cancelledAt: string | null;
   cancellationRequestedAt: string | null;
   canCancel: boolean;
+  cancelBlockedReason:
+    | 'SHIPMENT_IN_TRANSIT'
+    | 'ALREADY_DELIVERED'
+    | 'ALREADY_CANCELLED'
+    | 'BOOKING_IN_PROGRESS'
+    | 'ILLEGAL_STATE'
+    | null;
+  cancellationDelayed: boolean;
+  cancellationRefund: {
+    status:
+      | 'NOT_APPLICABLE'
+      | 'PROCESSING'
+      | 'COMPLETED'
+      | 'RETRYING'
+      | 'MANUAL_NEEDED';
+    amountInr: string;
+  } | null;
   shippingAddress: HubAddress;
   invoiceNumber: string | null;
 }
@@ -196,6 +215,7 @@ export interface HubItem {
   qtyOrdered: number;
   qtyAvailable: number; // not-yet-returned
   canStartReturn: boolean; // drives "Start a return" CTA
+  protectedProblemReportAllowed: boolean;
   windowsRemaining: HubItemWindows;
   blockedReasons: string[];
 }
@@ -666,6 +686,8 @@ export interface CancelPreviewResponse {
 export interface CancelByCustomerResponse {
   ok: true;
   orderId: string;
+  status: 'CANCELLED' | 'CANCELLATION_PENDING';
+  refundStatus: 'NOT_APPLICABLE' | 'INITIATED' | 'FAILED';
   newStatus: 'CANCELLED' | 'CANCELLATION_PENDING';
   confirmationEta?: string;
   refundLeg: { id: string; amountInr: string; expectedEta: string } | null;

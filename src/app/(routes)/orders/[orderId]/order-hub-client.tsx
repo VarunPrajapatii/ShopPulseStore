@@ -569,6 +569,7 @@ function OrderHubInner({ orderId }: OrderHubClientProps) {
             personalDetailsMasked={hub.meta.personalDetailsMasked}
             onViewDetails={handleViewDetails}
             onStartReturn={handleStartReturn}
+            onCancel={handleCancelOrder}
             onDownloadInvoice={handleDownloadInvoice}
             onUnlockInvoices={handleUnlockInvoices}
             onInvoiceEmail={handleEmailInvoice}

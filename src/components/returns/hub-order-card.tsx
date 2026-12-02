@@ -17,9 +17,11 @@ import {
   Mail,
   MapPin,
   PanelRightOpen,
+  XCircle,
 } from 'lucide-react';
 import StatusBadge from '@/components/returns/status-badge';
 import OrderPriceBreakdown from '@/components/returns/order-price-breakdown';
+import { getOrderStateMessage } from '@/lib/returns-copy';
 import type { HubInvoice, HubOrder } from '@/lib/returns-types';
 
 interface HubOrderCardProps {
@@ -29,6 +31,7 @@ interface HubOrderCardProps {
   personalDetailsMasked: boolean;
   onViewDetails: () => void;
   onStartReturn: () => void;
+  onCancel: () => void;
   onDownloadInvoice: (invoice: HubInvoice) => void;
   /** Asks the customer to verify so the invoice links get unlocked. */
   onUnlockInvoices: () => void;
@@ -54,6 +57,7 @@ const HubOrderCard: React.FC<HubOrderCardProps> = ({
   personalDetailsMasked,
   onViewDetails,
   onStartReturn,
+  onCancel,
   onDownloadInvoice,
   onUnlockInvoices,
   onInvoiceEmail,
@@ -61,6 +65,7 @@ const HubOrderCard: React.FC<HubOrderCardProps> = ({
   const downloadableInvoices = invoices.filter((inv) => inv.url);
   const hasSaleInvoice = invoices.some((inv) => inv.kind === 'ORDER');
   const placedOn = formatDate(order.placedAt);
+  const stateMessage = getOrderStateMessage(order);
   const paymentLabel =
     order.paymentState === 'PAY_ON_DELIVERY'
       ? 'Pay on delivery'
@@ -103,6 +108,15 @@ const HubOrderCard: React.FC<HubOrderCardProps> = ({
         <StatusBadge status={order.orderStatus} />
       </div>
 
+      {stateMessage && (
+        <div
+          role="status"
+          className="mt-4 rounded-lg bg-muted/60 p-3 text-sm leading-6 text-muted-foreground"
+        >
+          {stateMessage}
+        </div>
+      )}
+
       <div className="mt-5 border-t border-border pt-4">
         <OrderPriceBreakdown order={order} />
       </div>
@@ -138,6 +152,16 @@ const HubOrderCard: React.FC<HubOrderCardProps> = ({
             className="rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground btn-press"
           >
             Return or exchange
+          </button>
+        )}
+        {order.canCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="inline-flex items-center gap-2 rounded-full border border-red-200 px-5 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-50"
+          >
+            <XCircle className="h-4 w-4" />
+            Cancel order
           </button>
         )}
         {downloadableInvoices.map((inv) => (

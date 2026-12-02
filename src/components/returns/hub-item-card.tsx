@@ -12,6 +12,7 @@
 import Image from 'next/image';
 import { ImageOff, ShieldAlert } from 'lucide-react';
 import Currency from '@/components/ui/currency';
+import { getReturnBlockCopy } from '@/lib/returns-copy';
 import type { HubItem } from '@/lib/returns-types';
 
 interface HubItemCardProps {
@@ -38,6 +39,7 @@ const HubItemCard: React.FC<HubItemCardProps> = ({
 }) => {
   const { snapshot } = item;
   const window = windowLine(item);
+  const blockedMessage = getReturnBlockCopy(item.blockedReasons[0]);
 
   return (
     <div className="flex gap-3 py-4">
@@ -89,16 +91,15 @@ const HubItemCard: React.FC<HubItemCardProps> = ({
             </button>
           </>
         ) : (
-          item.blockedReasons.length > 0 && (
+          blockedMessage && (
             <p className="mt-1.5 text-xs text-muted-foreground">
-              {item.blockedReasons[0]}
+              {blockedMessage}
             </p>
           )
         )}
 
-        {/* Protected reasons stay reachable even when the item isn't returnable
-            damaged-on-arrival / not-as-described complaints. */}
-        {!item.canStartReturn && (
+        {/* Protected complaints follow their own server eligibility flag. */}
+        {item.protectedProblemReportAllowed && (
           <button
             type="button"
             onClick={() => onFileComplaint(item.orderItemId)}

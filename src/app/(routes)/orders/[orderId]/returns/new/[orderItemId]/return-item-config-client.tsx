@@ -28,6 +28,7 @@ import PhotoUploader from '@/components/returns/photo-uploader';
 import VariantPicker from '@/components/returns/variant-picker';
 import OtpModal from '@/components/returns/otp-modal';
 import { getEligibility, getReasons, ReturnsApiError } from '@/lib/returns-api';
+import { getReturnBlockCopy } from '@/lib/returns-copy';
 import type {
   EligibilityItem,
   EligibilityResponse,
@@ -97,6 +98,7 @@ const ReturnItemConfigClient = ({
   const [reasonsRes, setReasonsRes] = useState<ReasonsResponse | null>(null);
   const [eligibilityItem, setEligibilityItem] =
     useState<EligibilityItem | null>(null);
+  const [orderDelivered, setOrderDelivered] = useState(false);
   const [maxImagesPerUnit, setMaxImagesPerUnit] = useState(5);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error' | 'auth'>(
     'loading'
@@ -156,6 +158,7 @@ const ReturnItemConfigClient = ({
           eligibility.items.find((i) => i.orderItemId === orderItemId) ?? null;
         setReasonsRes(reasons);
         setEligibilityItem(item);
+        setOrderDelivered(Boolean(eligibility.order.deliveredAt));
         setMaxImagesPerUnit(eligibility.policy.maxCustomerImagesPerUnit || 5);
         setStatus('ready');
       } catch (err) {
@@ -205,6 +208,13 @@ const ReturnItemConfigClient = ({
     () => reasons.find((r) => r.reasonConfigId === reasonConfigId) ?? null,
     [reasons, reasonConfigId]
   );
+  const activeBlockCode =
+    reasonsRes?.globalBlock ??
+    (complaintMode
+      ? reasonsRes?.lanes.protected.blockCode
+      : reasonsRes?.lanes.commercial.blockCode) ??
+    reasonsRes?.nonReturnableReason ??
+    null;
 
   const qtyAvailable = eligibilityItem?.qtyAvailable ?? 1;
   const snapshot = eligibilityItem?.snapshot;
@@ -390,21 +400,31 @@ const ReturnItemConfigClient = ({
 
   // Non-returnable item with no usable reasons (after any complaint filtering).
   if (reasons.length === 0) {
+    const deadEndMessage =
+      activeBlockCode === 'NOT_DELIVERED'
+        ? getReturnBlockCopy(activeBlockCode)
+        : complaintMode && orderDelivered
+          ? 'There are no problem categories available for this item right now. If a return or exchange is shown for this order, you can start that instead.'
+          : getReturnBlockCopy(activeBlockCode ?? 'NOT_ELIGIBLE');
+
     return (
       <Container>
         <div className="mx-auto max-w-2xl py-8">
-          <BackLink orderId={orderId} router={router} />
-          <h1 className="mt-4 text-lg font-semibold">
+          <h1 className="text-lg font-semibold">
             {complaintMode
               ? 'No complaint options available'
               : 'No return options available'}
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {complaintMode
-              ? 'There are no complaint categories available for this item right now. Please contact support.'
-              : (reasonsRes.nonReturnableReason ??
-                'This item is marked non-returnable.')}
+          <p className="mt-2 text-sm text-muted-foreground">
+            {deadEndMessage}
           </p>
+          <button
+            type="button"
+            onClick={() => router.push(`/orders/${orderId}`)}
+            className="mt-5 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground"
+          >
+            Back to order
+          </button>
         </div>
       </Container>
     );

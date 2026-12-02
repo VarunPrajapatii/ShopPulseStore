@@ -25,22 +25,35 @@ import {
 } from '@/lib/returns-api';
 import type { CancelPreviewResponse } from '@/lib/returns-types';
 
-// PLACEHOLDER reasons — replace with seller-configured list when backend lands.
-// Backend codes meaning the order is past the cancellation window.
-const CANCEL_BLOCKED_CODES = new Set([
-  'ALREADY_CANCELLED',
-  'ALREADY_DELIVERED',
-  'ILLEGAL_STATE',
-  'SHIPMENT_IN_TRANSIT',
-  'BOOKING_IN_PROGRESS',
-]);
+const SHIPMENT_IN_TRANSIT_COPY =
+  'This order has already shipped and can no longer be cancelled. You can refuse the parcel when it arrives, or accept it and start a return after delivery.';
 
-const BLOCKED_MESSAGES: Record<string, string> = {
+const PREVIEW_BLOCKED_MESSAGES: Record<string, string> = {
+  SHIPMENT_IN_TRANSIT: SHIPMENT_IN_TRANSIT_COPY,
+  ALREADY_DELIVERED:
+    'This order has been delivered and can no longer be cancelled. You can start a return or report a product problem if one is available.',
   ALREADY_CANCELLED: 'This order has already been cancelled.',
-  ALREADY_DELIVERED: 'This order has been delivered and can’t be cancelled.',
-  SHIPMENT_IN_TRANSIT:
-    'This order is already on its way and can no longer be cancelled.',
+  BOOKING_IN_PROGRESS:
+    'Your shipment is still being booked. Please wait a minute and try again.',
 };
+
+const POST_CANCEL_ERROR_MESSAGES: Record<string, string> = {
+  SHIPMENT_IN_TRANSIT: SHIPMENT_IN_TRANSIT_COPY,
+  ALREADY_DELIVERED:
+    'This order has been delivered and can no longer be cancelled. You can start a return or report a product problem if one is available.',
+  ALREADY_CANCELLED: 'This order has already been cancelled.',
+  BOOKING_IN_PROGRESS:
+    'Your shipment is still being booked. Please wait a minute and try again.',
+  CANCEL_FAILED:
+    "We couldn't cancel the order. Please try again. If the parcel is with the courier, you can refuse it at delivery or return it after delivery.",
+  REFUND_OVERRIDE_NOT_SUPPORTED:
+    'Cancellation refunds return to the original payment method. Choosing a different destination is not available.',
+};
+
+const CANCEL_UNAVAILABLE_COPY =
+  'This order can no longer be cancelled. Check the delivery details for the next available action.';
+
+// PLACEHOLDER reasons — replace with seller-configured list when backend lands.
 
 const PLACEHOLDER_REASONS: Array<{ code: string; label: string }> = [
   { code: 'ORDERED_BY_MISTAKE', label: 'Ordered by mistake' },
@@ -68,6 +81,8 @@ const CancelOrderModal: React.FC<CancelOrderModalProps> = ({
 }) => {
   const [preview, setPreview] = useState<CancelPreviewResponse | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const [previewAttempt, setPreviewAttempt] = useState(0);
   const [reasonCode, setReasonCode] = useState<string | null>(null);
   const [reasonText, setReasonText] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -75,25 +90,36 @@ const CancelOrderModal: React.FC<CancelOrderModalProps> = ({
   useEffect(() => {
     if (!open) {
       setPreview(null);
+      setPreviewFailed(false);
       setReasonCode(null);
       setReasonText('');
       setSubmitting(false);
       return;
     }
     const controller = new AbortController();
+    setPreview(null);
+    setPreviewFailed(false);
     setLoadingPreview(true);
     getCancelPreview(orderId, controller.signal)
       .then(setPreview)
       .catch((err) => {
         if (err instanceof DOMException && err.name === 'AbortError') return;
-        // Preview is informational; cancellation can still proceed.
         setPreview(null);
+        setPreviewFailed(true);
       })
       .finally(() => setLoadingPreview(false));
     return () => controller.abort();
-  }, [open, orderId]);
+  }, [open, orderId, previewAttempt]);
 
   const handleConfirm = async () => {
+    if (
+      loadingPreview ||
+      previewFailed ||
+      !preview ||
+      preview.canCancel === false
+    ) {
+      return;
+    }
     if (!reasonCode) {
       toast.error('Please select a reason.');
       return;
@@ -110,7 +136,7 @@ const CancelOrderModal: React.FC<CancelOrderModalProps> = ({
         reasonText.trim() || undefined
       );
       toast.success(
-        res.newStatus === 'CANCELLED'
+        res.status === 'CANCELLED'
           ? 'Your order has been cancelled.'
           : 'Cancellation requested. We’ll confirm shortly.'
       );
@@ -119,9 +145,10 @@ const CancelOrderModal: React.FC<CancelOrderModalProps> = ({
     } catch (err) {
       const code = err instanceof ReturnsApiError ? err.code : 'UNKNOWN';
       toast.error(
-        CANCEL_BLOCKED_CODES.has(code)
-          ? 'This order can no longer be cancelled.'
-          : 'Couldn’t cancel the order. Please try again.'
+        code === 'ILLEGAL_STATE'
+          ? CANCEL_UNAVAILABLE_COPY
+          : (POST_CANCEL_ERROR_MESSAGES[code] ??
+            POST_CANCEL_ERROR_MESSAGES.CANCEL_FAILED)
       );
     } finally {
       setSubmitting(false);
@@ -129,6 +156,10 @@ const CancelOrderModal: React.FC<CancelOrderModalProps> = ({
   };
 
   const blocked = preview?.canCancel === false;
+  const previewUnavailable = previewFailed && !loadingPreview;
+  const pendingConfirmation =
+    preview?.canCancel === true &&
+    preview.cancelMode === 'PENDING_CONFIRMATION';
 
   return (
     <Transition show={open} appear as={Fragment}>
@@ -200,11 +231,35 @@ const CancelOrderModal: React.FC<CancelOrderModalProps> = ({
                   )
                 )}
 
+                {previewUnavailable && (
+                  <div
+                    role="alert"
+                    className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700"
+                  >
+                    <p>
+                      We couldn't check whether this order can still be cancelled. Please try again.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewAttempt((attempt) => attempt + 1)}
+                      className="mt-2 font-semibold underline"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                )}
+
+                {pendingConfirmation && (
+                  <div className="mt-4 rounded-xl bg-muted/60 p-3 text-sm text-muted-foreground">
+                    The courier must confirm this cancellation. If you paid online, your refund starts after confirmation.
+                  </div>
+                )}
+
                 {blocked ? (
                   <div className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">
-                    {(preview?.blockedReason &&
-                      BLOCKED_MESSAGES[preview.blockedReason]) ??
-                      'This order can no longer be cancelled.'}
+                    {PREVIEW_BLOCKED_MESSAGES[
+                      preview?.blockedReason ?? 'UNKNOWN'
+                    ] ?? CANCEL_UNAVAILABLE_COPY}
                   </div>
                 ) : (
                   <div className="mt-4 space-y-2">
@@ -250,7 +305,13 @@ const CancelOrderModal: React.FC<CancelOrderModalProps> = ({
                   {!blocked && (
                     <button
                       type="button"
-                      disabled={submitting || !reasonCode}
+                      disabled={
+                        submitting ||
+                        loadingPreview ||
+                        previewFailed ||
+                        !preview ||
+                        !reasonCode
+                      }
                       onClick={handleConfirm}
                       className="flex items-center gap-2 rounded-full bg-red-600 px-5 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
                     >

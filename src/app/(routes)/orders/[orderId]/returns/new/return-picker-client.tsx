@@ -27,6 +27,7 @@ import Container from '@/components/ui/container';
 import Currency from '@/components/ui/currency';
 import OtpModal from '@/components/returns/otp-modal';
 import { getEligibility, ReturnsApiError } from '@/lib/returns-api';
+import { getReturnBlockCopy } from '@/lib/returns-copy';
 import type {
   EligibilityItem,
   EligibilityResponse,
@@ -242,18 +243,16 @@ const ItemPickerCard: React.FC<ItemPickerCardProps> = ({
       .every((res) => item.photoRequiredByResolution[res]);
 
   // Reason the item is not actionable (when applicable).
-  const blockedReason = (() => {
-    if (item.nonReturnable)
-      return item.nonReturnableReason ?? 'This item is non-returnable.';
-    if (!anyAllowed) {
-      const windowEnd = actionsAllowed.REFUND.windowEndsAt;
-      if (actionsAllowed.REFUND.reason === 'WINDOW_CLOSED' && windowEnd) {
-        return `Return window ended on ${new Date(windowEnd).toLocaleDateString('en-IN')}.`;
-      }
-      return 'Return window closed.';
-    }
-    return null;
-  })();
+  const blockCode =
+    item.nonReturnableReason ??
+    actionsAllowed.REFUND.reason ??
+    actionsAllowed.EXCHANGE.reason ??
+    actionsAllowed.REPLACEMENT.reason ??
+    'NOT_ELIGIBLE';
+  const blockedReason =
+    item.nonReturnable || !anyAllowed
+      ? getReturnBlockCopy(blockCode)
+      : null;
 
   return (
     <div className="rounded-2xl border border-border p-4">
